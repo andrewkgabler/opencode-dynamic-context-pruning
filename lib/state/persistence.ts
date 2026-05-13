@@ -39,6 +39,8 @@ export interface PersistedSessionState {
     nudges: PersistedNudges
     stats: SessionStats
     lastUpdated: string
+    lastOpencodeCompactionId?: string | null
+    lastOpencodeCompactionTimestamp?: number
 }
 
 const STORAGE_DIR = join(
@@ -99,6 +101,8 @@ export async function saveSessionState(
             },
             stats: sessionState.stats,
             lastUpdated: new Date().toISOString(),
+            lastOpencodeCompactionId: sessionState.lastOpencodeCompactionId,
+            lastOpencodeCompactionTimestamp: sessionState.lastOpencodeCompactionTimestamp,
         }
 
         await writePersistedSessionState(sessionState.sessionId, state, logger)

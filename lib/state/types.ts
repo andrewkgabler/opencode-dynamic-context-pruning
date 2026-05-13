@@ -105,6 +105,8 @@ export interface SessionState {
     toolIdList: string[]
     messageIds: MessageIdState
     lastCompaction: number
+    lastOpencodeCompactionId: string | null
+    lastOpencodeCompactionTimestamp: number
     currentTurn: number
     modelContextLimit: number | undefined
     systemPromptTokens: number | undefined

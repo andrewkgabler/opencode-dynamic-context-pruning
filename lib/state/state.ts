@@ -47,7 +47,7 @@ export const checkSession = async (
     const lastCompactionTimestamp = findLastCompactionTimestamp(messages)
     if (lastCompactionTimestamp > state.lastCompaction) {
         state.lastCompaction = lastCompactionTimestamp
-        resetOnCompaction(state)
+        resetOnCompaction(state, messages)
         logger.info("Detected compaction - reset stale state", {
             timestamp: lastCompactionTimestamp,
         })
@@ -95,6 +95,8 @@ export function createSessionState(): SessionState {
             nextRef: 1,
         },
         lastCompaction: 0,
+        lastOpencodeCompactionId: null,
+        lastOpencodeCompactionTimestamp: 0,
         currentTurn: 0,
         modelContextLimit: undefined,
         systemPromptTokens: undefined,
@@ -128,7 +130,9 @@ export function resetSessionState(state: SessionState): void {
         byRef: new Map<string, string>(),
         nextRef: 1,
     }
-    state.lastCompaction = 0
+      state.lastCompaction = 0
+    state.lastOpencodeCompactionId = null
+    state.lastOpencodeCompactionTimestamp = 0
     state.currentTurn = 0
     state.modelContextLimit = undefined
     state.systemPromptTokens = undefined
@@ -157,7 +161,11 @@ export async function ensureSessionInitialized(
     state.isSubAgent = isSubAgent
     // logger.info("isSubAgent = " + isSubAgent)
 
-    state.lastCompaction = findLastCompactionTimestamp(messages)
+    const initCompactionTimestamp = findLastCompactionTimestamp(messages)
+    state.lastCompaction = initCompactionTimestamp
+    if (initCompactionTimestamp > 0) {
+        resetOnCompaction(state, messages)
+    }
     state.currentTurn = countTurns(state, messages)
     state.nudges.turnNudgeAnchors = collectTurnNudgeAnchors(messages)
 
@@ -179,6 +187,13 @@ export async function ensureSessionInitialized(
     state.stats = {
         pruneTokenCounter: persisted.stats?.pruneTokenCounter || 0,
         totalPruneTokens: persisted.stats?.totalPruneTokens || 0,
+    }
+
+    if (typeof persisted.lastOpencodeCompactionId === "string") {
+        state.lastOpencodeCompactionId = persisted.lastOpencodeCompactionId
+    }
+    if (typeof persisted.lastOpencodeCompactionTimestamp === "number" && Number.isInteger(persisted.lastOpencodeCompactionTimestamp)) {
+        state.lastOpencodeCompactionTimestamp = persisted.lastOpencodeCompactionTimestamp
     }
 
     const applied = applyPendingCompressionDurations(state)

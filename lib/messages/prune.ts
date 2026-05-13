@@ -156,7 +156,7 @@ const pruneToolErrors = (state: SessionState, logger: Logger, messages: WithPart
     }
 }
 
-const filterCompressedRanges = (
+export const filterCompressedRanges = (
     state: SessionState,
     logger: Logger,
     config: PluginConfig,

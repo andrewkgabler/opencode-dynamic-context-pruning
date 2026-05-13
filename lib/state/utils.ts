@@ -17,11 +17,40 @@ export const isMessageCompacted = (state: SessionState, msg: WithParts): boolean
     if (msg.info.time.created < state.lastCompaction) {
         return true
     }
+
+    if (msg.info.time.created < state.lastOpencodeCompactionTimestamp) {
+        return true
+    }
+
     const pruneEntry = state.prune.messages.byMessageId.get(msg.info.id)
     if (pruneEntry && pruneEntry.activeBlockIds.length > 0) {
         return true
     }
     return false
+}
+
+/**
+ * Find the last Opencode compaction summary message in the stream.
+ * Opencode compaction summaries have:
+ *   - role: "assistant"
+ *   - summary: true
+ *   - mode: "compaction"
+ */
+export function findLastOpencodeCompactionSummary(
+    messages: WithParts[],
+): WithParts | null {
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const msg = messages[i]
+        if (!isMessageWithInfo(msg)) continue
+        if (msg.info.role !== "assistant") continue
+        if (msg.info.summary !== true) continue
+        // Check for mode: "compaction" — this is Opencode's marker
+        const info = msg.info as WithParts["info"] & { mode?: string }
+        if (info.mode === "compaction") {
+            return msg
+        }
+    }
+    return null
 }
 
 interface PersistedPruneMessagesState {
@@ -328,10 +357,32 @@ export function getActiveSummaryTokenUsage(state: SessionState): number {
     return total
 }
 
-export function resetOnCompaction(state: SessionState): void {
+export function resetOnCompaction(state: SessionState, messages: WithParts[]): void {
+    // Check for Opencode compaction summary
+    const compactionSummary = findLastOpencodeCompactionSummary(messages)
+
+    if (compactionSummary) {
+        // Opencode compaction detected — adopt the summary
+        state.lastOpencodeCompactionId = compactionSummary.info.id
+        state.lastOpencodeCompactionTimestamp = compactionSummary.info.time.created
+
+        // Clear DCP's own blocks (they're obsolete — compaction summary covers everything)
+        state.prune.messages.blocksById.clear()
+        state.prune.messages.byMessageId.clear()
+        state.prune.messages.activeBlockIds.clear()
+        state.prune.messages.activeByAnchorMessageId.clear()
+        state.prune.messages.nextBlockId = 1
+        state.prune.messages.nextRunId = 1
+    } else {
+        // No Opencode compaction — use original behavior (blind wipe)
+        state.prune.messages = createPruneMessagesState()
+        state.lastOpencodeCompactionId = null
+        state.lastOpencodeCompactionTimestamp = 0
+    }
+
+    // Always reset these (they're transient)
     state.toolParameters.clear()
     state.prune.tools = new Map<string, number>()
-    state.prune.messages = createPruneMessagesState()
     state.messageIds = {
         byRawId: new Map<string, string>(),
         byRef: new Map<string, string>(),
